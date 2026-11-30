@@ -203,6 +203,8 @@
 
     .cctv-status {
         color: var(--cctv-accent-ink);
+        /* Temporarily hide camera status; retain it for later use. */
+        display: none !important;
     }
 
     /* Card badge: its own line, only as wide as its label. */
