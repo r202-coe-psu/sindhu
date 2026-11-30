@@ -31,9 +31,7 @@ from sindhu.services.cctv_providers.dwr import (
     DWR_SNAPSHOT_PATH,
 )
 from sindhu.services.cctv_providers.hatyai import (
-    HATYAI_CATALOG_PATH,
     HATYAI_CCTV_BASE_URL,
-    HATYAI_HISTORY_PATH,
 )
 from sindhu.services.cctv_providers.rid import RID_CCTV_BASE_URL
 from sindhu.services.cctv_providers.transport import (
@@ -52,8 +50,6 @@ RID_CCTV_API_BASE_URL = RID_CCTV_BASE_URL
 
 normalize_provider_base_url = validate_allowed_api_base_url
 
-HATYAI_CATALOG_URL = join_provider_url(HATYAI_CCTV_API_BASE_URL, HATYAI_CATALOG_PATH)
-HATYAI_HISTORY_URL = join_provider_url(HATYAI_CCTV_API_BASE_URL, HATYAI_HISTORY_PATH)
 DWR_LIST_URL = join_provider_url(DWR_CCTV_API_BASE_URL, DWR_LIST_PATH)
 DWR_SNAPSHOT_URL = join_provider_url(DWR_CCTV_API_BASE_URL, DWR_SNAPSHOT_PATH)
 DWR_IMAGE_URL = join_provider_url(DWR_CCTV_API_BASE_URL, DWR_IMAGE_PATH)
@@ -163,8 +159,6 @@ __all__ = [
     "DWR_IMAGE_URL",
     "DWR_LIST_URL",
     "DWR_SNAPSHOT_URL",
-    "HATYAI_CATALOG_URL",
-    "HATYAI_HISTORY_URL",
     "MAX_HISTORY_FRAMES",
     "STALE_AFTER",
     "SourceError",
