@@ -1033,21 +1033,13 @@ class VisualFeedUiHelperTests(unittest.TestCase):
             ]
         )
 
-        for availability, freshness in statuses:
+        for availability, _freshness in statuses:
             marker = map_obj.visual_feed_markers_by_id[f"dwr_{availability}"]
             icon_html = marker.options["icon"]["html"]
-            expected_color = "#0284c7" if freshness == "fresh" else "#9ca3af"
-            self.assertIn(f'fill="{expected_color}"', icon_html, availability)
-            expected_label = "ออนไลน์" if freshness == "fresh" else "ขาดการเชื่อมต่อ"
-            self.assertIn(expected_label, marker.tooltip, availability)
-            # brand-600 / ink-500 are the badge colours; test_palette checks
-            # both are readable on the dark tooltip surface.
-            expected_text = (
-                "var(--color-brand-600)"
-                if freshness == "fresh"
-                else "var(--color-ink-500)"
-            )
-            self.assertIn(f"color:{expected_text};", marker.tooltip, availability)
+            self.assertIn('fill="#0284c7"', icon_html, availability)
+            self.assertNotIn("cctv-live-glow", icon_html)
+            self.assertNotIn("ออนไลน์", marker.tooltip)
+            self.assertNotIn("ขาดการเชื่อมต่อ", marker.tooltip)
             self.assertNotIn("ภาพล่าสุด", marker.tooltip, availability)
 
     def test_map_marker_does_not_show_latest_capture_time(self):
@@ -1092,7 +1084,7 @@ class VisualFeedUiHelperTests(unittest.TestCase):
         )
 
         marker = map_obj.visual_feed_markers_by_id["rid_STN04"]
-        self.assertIn("ออนไลน์", marker.tooltip)
+        self.assertNotIn("ออนไลน์", marker.tooltip)
         self.assertNotIn("ภาพล่าสุด", marker.tooltip)
         self.assertNotIn("15:47", marker.tooltip)
 

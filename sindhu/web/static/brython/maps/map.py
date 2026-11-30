@@ -1090,7 +1090,8 @@ class Map:
 
     def _build_cctv_icon(self, feed, shift=(0, 0)):
         """divIcon for a camera pin, moved by ``shift`` px off its station."""
-        is_fresh, color, _label = self._feed_status(feed)
+        # Temporarily use a neutral pin while camera status is hidden.
+        is_fresh, color = False, "#0284c7"
         # Modern CCTV camera pin icon with status color
         pulse_ring = (
             f'<div class="cctv-live-glow absolute w-2 h-2 top-[5px] left-[6px] rounded-full pointer-events-none"></div>'
@@ -1197,9 +1198,6 @@ class Map:
             if lat is None or lng is None:
                 continue
 
-            is_fresh, _color, status_label = self._feed_status(feed)
-            status_color = self._feed_status_text_color(is_fresh)
-
             title = (
                 feed.get("title_th")
                 or feed.get("name_th")
@@ -1221,7 +1219,7 @@ class Map:
             )
 
             marker.bindTooltip(
-                f"<div class='font-sans text-xs p-0.5'><div class='font-bold text-ink-900'>{title}</div><div class='font-semibold text-[11px] mt-0.5' style='color:{status_color};'>● {status_label}</div></div>",
+                f"<div class='font-sans text-xs p-0.5'><div class='font-bold text-ink-900'>{title}</div></div>",
                 {"direction": "top", "offset": [0, CCTV.popup_offset_y]},
             )
 
