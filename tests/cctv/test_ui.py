@@ -249,10 +249,10 @@ class VisualFeedUiHelperTests(unittest.TestCase):
         self.assertEqual(ui._image_freshness({"image_freshness": "stale"}), "stale")
         self.assertEqual(ui._image_freshness({"availability": "online"}), "stale")
         self.assertEqual(ui._image_freshness({"image_freshness": "unknown"}), "stale")
-        self.assertEqual(ui._image_freshness_label("fresh"), "ออนไลน์")
+        self.assertEqual(ui._image_freshness_label("fresh"), "ภาพอัปเดตล่าสุด")
         self.assertEqual(
             ui._image_freshness_label("stale"),
-            "ขาดการเชื่อมต่อ",
+            "ภาพเก่าหรือไม่ทราบสถานะ",
         )
         self.assertEqual(
             ui._image_freshness_status_class("fresh"), "cctv-status--fresh"
@@ -320,7 +320,7 @@ class VisualFeedUiHelperTests(unittest.TestCase):
         card_badge = find_badge(card)
         self.assertEqual(card.attrs["data-image-freshness"], "fresh")
         self.assertIsNotNone(card_badge)
-        self.assertEqual(card_badge.textContent, "ออนไลน์")
+        self.assertEqual(card_badge.textContent, "ภาพอัปเดตล่าสุด")
 
         heading, badge, meta, latest = [FakeElement("div") for _ in range(4)]
         elements = {

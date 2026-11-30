@@ -206,7 +206,7 @@ def _image_freshness_status_class(image_freshness):
 
 
 def _image_freshness_label(image_freshness):
-    return "ออนไลน์" if image_freshness == "fresh" else "ขาดการเชื่อมต่อ"
+    return "ภาพอัปเดตล่าสุด" if image_freshness == "fresh" else "ภาพเก่าหรือไม่ทราบสถานะ"
 
 
 def _is_displayable_camera(feed):
