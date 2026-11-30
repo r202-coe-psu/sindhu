@@ -661,9 +661,7 @@ class VisualFeedUiHelperTests(unittest.TestCase):
             "ดูภาพล่าสุด",
         )
         self.assertEqual(
-            ui._detail_action_label(
-                {"source": ui.HATYAI_SOURCE, "history_supported": True}
-            ),
+            ui._detail_action_label({"source": "x", "history_supported": True}),
             "ดูภาพวันนี้",
         )
 
@@ -697,6 +695,18 @@ class VisualFeedUiHelperTests(unittest.TestCase):
 
     def test_latest_image_button_opens_a_popup_on_the_camera_pin(self):
         feed = {
+            "source": "dwr",
+            "upstream_id": "1",
+            "coordinates": {"type": "Point", "coordinates": [100.4, 7.0]},
+        }
+
+        popups, opened = self._show_on_map(feed)
+
+        self.assertEqual(popups, [("dwr", "1", "popup")])
+        self.assertEqual(opened, [])
+
+    def test_hatyai_pin_opens_the_modal_with_a_link_to_the_source_site(self):
+        feed = {
             "source": ui.HATYAI_SOURCE,
             "upstream_id": "1",
             "coordinates": {"type": "Point", "coordinates": [100.4, 7.0]},
@@ -704,8 +714,9 @@ class VisualFeedUiHelperTests(unittest.TestCase):
 
         popups, opened = self._show_on_map(feed)
 
-        self.assertEqual(popups, [(ui.HATYAI_SOURCE, "1", "popup")])
-        self.assertEqual(opened, [])
+        self.assertEqual(popups, [])
+        self.assertEqual(opened, [feed])
+        self.assertEqual(ui._detail_action_label(feed), "ดูที่เว็บต้นทาง")
 
     def test_latest_image_button_falls_back_to_viewer_without_a_pin(self):
         feed = {"source": ui.HATYAI_SOURCE, "upstream_id": "1", "coordinates": None}

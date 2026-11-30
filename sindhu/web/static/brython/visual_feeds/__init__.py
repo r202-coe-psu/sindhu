@@ -462,7 +462,8 @@ class VisualFeedMonitor:
         the full viewer instead."""
         m = self._get_map()
         shown = (
-            _has_coordinates(feed)
+            not _is_external_only(feed)
+            and _has_coordinates(feed)
             and hasattr(m, "open_visual_feed_popup")
             and m.open_visual_feed_popup(
                 str(feed.get("source", "")),
@@ -975,14 +976,15 @@ class VisualFeedMonitor:
             _append(body, title_btn)
 
             # Status stays beside the details so the camera image stays clear.
-            _append(
-                body,
-                _el(
-                    "span",
-                    f"cctv-status inline-flex items-center rounded-full px-2 py-1 text-[10px] font-semibold {_image_freshness_status_class(image_freshness)}",
-                    _image_freshness_label(image_freshness),
-                ),
-            )
+            if not _is_external_only(feed):
+                _append(
+                    body,
+                    _el(
+                        "span",
+                        f"cctv-status inline-flex items-center rounded-full px-2 py-1 text-[10px] font-semibold {_image_freshness_status_class(image_freshness)}",
+                        _image_freshness_label(image_freshness),
+                    ),
+                )
             meta_div = _append(body, _el("div", "text-[10px] text-ink-500 truncate"))
             meta_div.textContent = f"{coverage} · {source_lbl}"
             # Actions
@@ -1101,14 +1103,15 @@ class VisualFeedMonitor:
         _append(body, title_btn)
 
         # Provider availability is diagnostic; the badge reports image freshness.
-        _append(
-            body,
-            _el(
-                "span",
-                f"cctv-status inline-flex items-center rounded-full px-2 py-1 text-[10px] font-semibold {_image_freshness_status_class(image_freshness)}",
-                _image_freshness_label(image_freshness),
-            ),
-        )
+        if not _is_external_only(feed):
+            _append(
+                body,
+                _el(
+                    "span",
+                    f"cctv-status inline-flex items-center rounded-full px-2 py-1 text-[10px] font-semibold {_image_freshness_status_class(image_freshness)}",
+                    _image_freshness_label(image_freshness),
+                ),
+            )
         meta_parts = [source_lbl]
         if coverage and coverage != "—":
             meta_parts.append(coverage)
@@ -1293,7 +1296,8 @@ class VisualFeedMonitor:
         self._configure_history_date(target_date=_bangkok_today().isoformat())
         self._show_history_section()
         self._render_realtime_frame(feed)
-        self._set_history_message("กล้องนี้มีเฉพาะภาพสด Realtime")
+        if not _is_external_only(feed):
+            self._set_history_message("กล้องนี้มีเฉพาะภาพสด Realtime")
         self._open_modal()
 
     def _render_realtime_frame(self, feed):
@@ -1312,6 +1316,22 @@ class VisualFeedMonitor:
             image_view = self._image_view(image_url, title)
             image_view.attrs["data-full-image-url"] = image_url
             figure <= image_view
+        elif _is_external_only(feed) and feed.get("detail_url"):
+            box = _append(
+                container,
+                _el(
+                    "div",
+                    "flex h-full w-full flex-col items-center justify-center gap-3 bg-ink-100 p-4 text-center",
+                ),
+            )
+            box <= _el(
+                "p", "text-sm text-ink-600", "ดูภาพกล้องนี้ได้ที่เว็บต้นทาง Hatyai City Climate"
+            )
+            link = _el("a", "btn btn-sm btn-primary", "ดูที่เว็บต้นทาง")
+            link.attrs["href"] = feed["detail_url"]
+            link.attrs["target"] = "_blank"
+            link.attrs["rel"] = "noopener noreferrer"
+            box <= link
         else:
             container <= _el(
                 "div",
@@ -2109,8 +2129,12 @@ class VisualFeedMonitor:
         latest_container = document.getElementById("visual_feed_detail_latest_image")
         if heading:
             heading.textContent = title
-        if badge:
-            badge.classList.remove("cctv-status--fresh", "cctv-status--stale")
+        if badge and _is_external_only(feed):
+            badge.classList.add("hidden")
+        elif badge:
+            badge.classList.remove(
+                "hidden", "cctv-status--fresh", "cctv-status--stale"
+            )
             badge.classList.add(
                 "cctv-status", _image_freshness_status_class(image_freshness)
             )
@@ -2161,7 +2185,14 @@ def _supports_history(feed):
     return feed.get("history_supported") is True
 
 
+def _is_external_only(feed):
+    """Hatyai closed its API: no image or status here, only a link to its page."""
+    return _as_dict(feed).get("source") == HATYAI_SOURCE
+
+
 def _detail_action_label(feed):
+    if _is_external_only(feed):
+        return "ดูที่เว็บต้นทาง"
     return "ดูภาพวันนี้" if _supports_history(feed) else "ดูภาพล่าสุด"
 
 
