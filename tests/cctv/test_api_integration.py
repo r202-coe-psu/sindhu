@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from sindhu import models
 from sindhu.api.routers.v1.visual_feeds import router
 from sindhu.services import visual_feeds
-from sindhu.services.cctv_catalog import HATYAI_CAMERAS, RID_CAMERAS
+from sindhu.services.cctv_catalog import RID_CAMERAS
 
 DWR_IDS = [
     "0e976e02-8381-4f6e-988a-81ecbed96fb9",
@@ -29,43 +29,6 @@ def upstream_handler(request, *, history_date=None, source_failure=None):
         source_failure == "dwr" and request.url.host == "telemetry.dwr.go.th"
     ):
         return httpx.Response(503)
-    if path in ("/api/flood/cameras", "/api/flood/cams"):
-        items = [
-            {
-                "cameraId": int(c["upstream_id"]),
-                "name": c["slug"],
-                "code": c["code"],
-                "title": c["title_th"],
-                "enable": 1,
-                "statusMsg": None,
-                "atDate": (
-                    now - dt.timedelta(hours=2) if str(c["upstream_id"]) == "3" else now
-                ).strftime("%Y-%m-%d %H:%M:%S"),
-                "photo": f"https://hatyaicityclimate.org/floodphoto/last/{c['slug']}.jpg",
-                "token": "fixture-secret-not-real",
-            }
-            for c in HATYAI_CAMERAS
-        ]
-        return httpx.Response(200, json={"count": len(items), "items": items})
-    if path == "/api/flood/cam":
-        assert dict(request.url.params) == {"camId": "9"}
-        return httpx.Response(
-            200,
-            json={
-                "cameraId": int(request.url.params["camId"]),
-                "token": "fixture-secret-not-real",
-                "photos": [
-                    {
-                        "atDate": f"{date} 02:00:00",
-                        "photoUrl": "https://hatyaicityclimate.org/floodphoto/cam/2.jpg",
-                    },
-                    {
-                        "atDate": f"{date} 01:00:00",
-                        "photoUrl": "https://hatyaicityclimate.org/floodphoto/cam/1.jpg",
-                    },
-                ],
-            },
-        )
     if path == "/api/public/reportCctv/listPaginate":
         assert request.method == "POST"
         return httpx.Response(
@@ -183,12 +146,14 @@ class ViewerASGITests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(payload["count"], 55)
         self.assertEqual({f["media_type"] for f in payload["visual_feeds"]}, {"cctv"})
         self.assertNotIn("image_checked_at", response.text)
-        # Freshness comes from capture time alone: camera 3's photo is two
-        # hours old and RID STN08's Last-Modified is two days old.
-        stale = {("hatyai_city_climate", "3"), ("rid", "STN08")}
+        # Freshness comes from capture time alone: Hatyai has no capture time
+        # (catalog only) and RID STN08's Last-Modified is two days old.
         for feed in payload["visual_feeds"]:
             expected_freshness = (
-                "stale" if (feed["source"], feed["upstream_id"]) in stale else "fresh"
+                "stale"
+                if feed["source"] == "hatyai_city_climate"
+                or (feed["source"], feed["upstream_id"]) == ("rid", "STN08")
+                else "fresh"
             )
             self.assertEqual(
                 feed["image_freshness"], expected_freshness, feed["upstream_id"]
@@ -207,24 +172,12 @@ class ViewerASGITests(unittest.IsolatedAsyncioTestCase):
             all(f["image_url"].startswith("/v1/visual-feeds/dwr/") for f in dwr)
         )
 
-    async def test_history_public_shape_and_date_validation(self):
-        date = dt.datetime.now(visual_feeds.BANGKOK).date()
-        response = await self.api.get(
-            f"/v1/visual-feeds/hatyai_city_climate/9/history?date={date}"
-        )
-        self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(len(response.json()["frames"]), 2)
-        self.assertNotIn("token", response.text)
-        old = await self.api.get(
-            "/v1/visual-feeds/hatyai_city_climate/9/history?date=1900-01-01"
-        )
-        self.assertEqual(old.status_code, 200, old.text)
-        self.assertEqual(old.json()["frames"], [])
-        for date in ("bad", "9999-12-31"):
-            r = await self.api.get(
-                f"/v1/visual-feeds/hatyai_city_climate/9/history?date={date}"
-            )
-            self.assertEqual(r.status_code, 422)
+    async def test_history_is_unsupported_and_date_is_validated(self):
+        for source, ident in (("hatyai_city_climate", "9"), ("dwr", DWR_IDS[0])):
+            r = await self.api.get(f"/v1/visual-feeds/{source}/{ident}/history?date=2026-09-03")
+            self.assertEqual(r.status_code, 400, r.text)
+        r = await self.api.get("/v1/visual-feeds/dwr/x/history?date=bad")
+        self.assertEqual(r.status_code, 422)
 
     async def test_partial_and_total_failure(self):
         self.failure = "dwr"
@@ -236,10 +189,9 @@ class ViewerASGITests(unittest.IsolatedAsyncioTestCase):
         )
         self.failure = "all"
         r = await self.api.get("/v1/visual-feeds")
-        # RID's curated registry is local metadata and remains available even
-        # when both live Hatyai/DWR catalogs fail.
+        # Hatyai and RID are local catalogs and stay available when DWR fails.
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json()["count"], 11)
+        self.assertEqual(r.json()["count"], 53)
 
     async def test_unknown_id_and_unsupported_history_no_fetch(self):
         for path, expected in [
