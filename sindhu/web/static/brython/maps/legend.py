@@ -107,13 +107,32 @@ class LegendMixin:
                 <span class="text-[11px] text-ink-700 leading-tight">{escape_html(entry["name"])}</span>
             </div>
             """
+        is_open = " open" if self.zone_legend_starts_open() else ""
         return f"""
-            <div class="mt-1.5 pt-1.5 border-t border-ink-100">
-                <div class="text-[10px] font-semibold text-ink-600">ขอบเขตโซน</div>
+            <details class="map-zone-legend mt-1.5 pt-1.5 border-t border-ink-100"{is_open}>
+                <summary class="flex items-center gap-1 cursor-pointer select-none">
+                    <span class="text-[10px] font-semibold text-ink-600 flex-1">ขอบเขตโซน ({len(entries)})</span>
+                    <i class="map-zone-legend-caret ph ph-caret-down text-ink-500 text-xs" aria-hidden="true"></i>
+                </summary>
                 <div class="text-[9px] text-ink-400 mb-1">สีพื้นในโซน = ระดับความเสี่ยงสูงสุดในโซน</div>
                 <div class="flex flex-col gap-1">{rows}</div>
-            </div>
+            </details>
         """
+
+    def zone_legend_starts_open(self):
+        """Open on wide screens; folded on phones, where the list of zones
+        would cover the map. The viewer's last choice is kept while the page
+        is open, since the legend is redrawn on every data refresh."""
+        chosen = getattr(self, "_zone_legend_open", None)
+        if chosen is not None:
+            return chosen
+        try:
+            return bool(window.matchMedia("(min-width: 1024px)").matches)
+        except Exception:
+            return True
+
+    def _on_zone_legend_toggle(self, event):
+        self._zone_legend_open = bool(event.target.open)
 
     LEGEND_COLLAPSED_KEY = "sindhu_monitor_legend_collapsed"
 
@@ -203,6 +222,9 @@ class LegendMixin:
         toggle = container.select_one(".map-legend-toggle")
         if toggle:
             toggle.bind("click", self._on_legend_toggle)
+        zone_legend = container.select_one(".map-zone-legend")
+        if zone_legend:
+            zone_legend.bind("toggle", self._on_zone_legend_toggle)
         reset = getattr(self, "_reset_btn_container", None)
         if reset is not None and reset.style.display != "none":
             self._lift_reset_button_over_legends()
