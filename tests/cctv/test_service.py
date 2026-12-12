@@ -55,6 +55,14 @@ class ImmediateCache:
 
 class VisualFeedServiceTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        # No shipped provider keeps history now; the service path is still generic.
+        patcher = patch.object(
+            service.PROVIDER_BY_SOURCE["hatyai_city_climate"],
+            "history_supported",
+            True,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.client = httpx.AsyncClient()
         self.cache = ImmediateCache()
         self.provider = SimpleNamespace(

@@ -101,6 +101,9 @@ LABEL_EDGE_GAP_PX = 8
 # brand, locate and panel cards across the top and the zoom controls down the right.
 PIN_INSETS = (0, 112, 56, 0)
 
+NARROW_MAP_PX = 640
+PIN_INSETS_NARROW = (0, 172, 56, 160)
+
 # The on-screen arrow sits upstream of its label and points at it.
 SOURCE_ARROW_SIZE_PX = (28, 96)
 SOURCE_ARROW_GAP_PX = 18
@@ -475,7 +478,9 @@ class FlowLayer:
         if not self.visible:
             return
         size = self.map.getSize()
-        left, top, right, bottom = PIN_INSETS
+        left, top, right, bottom = (
+            PIN_INSETS_NARROW if size.x < NARROW_MAP_PX else PIN_INSETS
+        )
         placed = []
         for source, label, arrow, big_arrow in self.labels:
             width = label.offsetWidth or FALLBACK_LABEL_SIZE[0]

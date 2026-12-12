@@ -27,8 +27,6 @@ from sindhu.services.cctv_sources import (
     DWR_IMAGE_URL,
     DWR_LIST_URL,
     DWR_SNAPSHOT_URL,
-    HATYAI_CATALOG_URL,
-    HATYAI_HISTORY_URL,
     SourceError,
 )
 
@@ -103,201 +101,25 @@ class RidSourceTests(unittest.IsolatedAsyncioTestCase):
 
 
 class HatyaiSourceTests(unittest.IsolatedAsyncioTestCase):
-    async def test_latest_uses_exact_filter_drops_unknown_and_validates_public_shape(
-        self,
-    ):
-        fixture = _json_fixture("hatyai_catalog.json")
-        observed: dict[str, object] = {}
-
-        async def handler(request: httpx.Request) -> httpx.Response:
-            self.assertEqual(
-                request.url,
-                httpx.URL(HATYAI_CATALOG_URL).copy_merge_params(
-                    {
-                        "name": ",".join(camera["slug"] for camera in HATYAI_CAMERAS),
-                    }
-                ),
-            )
-            observed["params"] = dict(request.url.params)
-            return _response(request, fixture)
-
-        transport = httpx.MockTransport(handler)
-        async with httpx.AsyncClient(transport=transport) as client:
-            records = await CctvSources(client, clock=lambda: NOW).latest(HATYAI_SOURCE)
-
-        self.assertEqual(len(records), 42)
-        self.assertEqual(
-            {record["slug"] for record in records},
-            {camera["slug"] for camera in HATYAI_CAMERAS},
-        )
-        self.assertEqual(
-            observed["params"],
-            {"name": ",".join(camera["slug"] for camera in HATYAI_CAMERAS)},
-        )
-
-        for record in records:
-            self.assertEqual(
-                set(record),
-                {
-                    "source",
-                    "upstream_id",
-                    "slug",
-                    "title_th",
-                    "code",
-                    "coverage_group",
-                    "media_type",
-                    "coordinate_status",
-                    "coordinates",
-                    "coordinate_provenance",
-                    "registry_version",
-                    "availability",
-                    "provider_status",
-                    "image_url",
-                    "detail_url",
-                    "captured_at",
-                    "fetched_at",
-                    "history_supported",
-                    "attribution",
-                },
-            )
-            self.assertEqual(set(record["attribution"]), {"provider", "source_url"})
-            self.assertNotIn("fixture-secret", json.dumps(record, ensure_ascii=False))
-            PublicVisualFeed.model_validate(record)
-
-        road30m = next(record for record in records if record["slug"] == "road30m")
-        self.assertEqual(road30m["availability"], "online")
-        self.assertEqual(road30m["captured_at"], "2026-09-03T04:00:00Z")
-        self.assertEqual(
-            road30m["image_url"],
-            "https://photo.hatyaicityclimate.org/cctv/road30m.jpg",
-        )
-        self.assertNotIn("?", road30m["image_url"])
-
-        disabled = next(record for record in records if record["slug"] == "hatyainai")
-        self.assertEqual(disabled["availability"], "offline")
-        malformed_time = next(
-            record for record in records if record["slug"] == "muangkong"
-        )
-        self.assertEqual(malformed_time["availability"], "unknown")
-        self.assertEqual(malformed_time["captured_at"], None)
-
-    async def test_latest_becomes_stale_only_after_24_hours_without_new_data(self):
-        for age, expected in (
-            (dt.timedelta(hours=23, minutes=59), "online"),
-            (dt.timedelta(hours=24), "online"),
-            (dt.timedelta(hours=24, seconds=1), "stale"),
-        ):
-            with self.subTest(age=age):
-                payload = _json_fixture("hatyai_catalog.json")
-                road_camera = next(
-                    item for item in payload["items"] if item["name"] == "road30m"
-                )
-                captured_at = NOW.astimezone(BANGKOK) - age
-                road_camera["atDate"] = captured_at.replace(tzinfo=None).isoformat()
-
-                async def handler(request: httpx.Request) -> httpx.Response:
-                    return _response(request, payload)
-
-                async with httpx.AsyncClient(
-                    transport=httpx.MockTransport(handler)
-                ) as client:
-                    records = await CctvSources(client, clock=lambda: NOW).latest(
-                        HATYAI_SOURCE
-                    )
-
-                road30m = next(
-                    record for record in records if record["slug"] == "road30m"
-                )
-                self.assertEqual(road30m["availability"], expected)
-
-    async def test_invalid_or_empty_catalog_is_a_typed_failure(self):
-        async def empty_handler(request: httpx.Request) -> httpx.Response:
-            return _response(request, {"count": 0, "items": []})
-
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(empty_handler)
-        ) as client:
-            with self.assertRaises(SourceError) as error:
-                await CctvSources(client, clock=lambda: NOW).latest(HATYAI_SOURCE)
-        self.assertEqual(error.exception.code, "invalid_catalog")
-        self.assertNotIn("items", str(error.exception))
-
-    async def test_history_returns_latest_photo_set_in_chronological_order(self):
-        fixture = _json_fixture("hatyai_history.json")
-        observed: dict[str, object] = {}
-
-        async def handler(request: httpx.Request) -> httpx.Response:
-            self.assertEqual(request.url.path, "/api/flood/cam")
-            observed["params"] = dict(request.url.params)
-            return _response(request, fixture)
+    async def test_latest_is_catalog_only_and_makes_no_upstream_request(self):
+        def handler(request: httpx.Request) -> httpx.Response:
+            raise AssertionError("Hatyai API is closed; no request expected")
 
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            result = await CctvSources(client, clock=lambda: NOW).history(
-                HATYAI_SOURCE, "22"
+            records = await CctvSources(client=client, clock=lambda: NOW).latest(
+                HATYAI_SOURCE
             )
 
-        self.assertEqual(observed["params"], {"camId": "22"})
-        self.assertFalse(result["possibly_truncated"])
-        captured = [frame["captured_at"] for frame in result["frames"]]
-        self.assertEqual(captured, sorted(captured))
-        self.assertIn("2026-09-03T03:05:00Z", captured)
+        self.assertEqual(len(records), len(HATYAI_CAMERAS))
+        for record in records:
+            PublicVisualFeed.model_validate(record)
+            self.assertIsNone(record["image_url"])
+            self.assertIsNone(record["captured_at"])
+            self.assertFalse(record["history_supported"])
+        road30m = next(r for r in records if r["slug"] == "road30m")
         self.assertEqual(
-            result["available_dates"],
-            sorted({_bangkok_date(value) for value in captured}),
+            road30m["detail_url"], "https://hatyaicityclimate.org/cameras/road30m"
         )
-        self.assertNotIn("fixture-secret", json.dumps(result))
-        self.assertTrue(
-            all("?" not in frame["image_url"] for frame in result["frames"])
-        )
-
-        async def limited_handler(request: httpx.Request) -> httpx.Response:
-            photos = []
-            for minute in range(105):
-                photos.append(
-                    {
-                        "atDate": f"2026-09-0{1 + minute // 50} 08:{minute % 50:02d}:00",
-                        "photoUrl": f"https://photo.hatyaicityclimate.org/cctv/{minute}.jpg",
-                    }
-                )
-            return _response(request, {"count": 105, "photos": photos})
-
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(limited_handler)
-        ) as client:
-            limited = await CctvSources(client, clock=lambda: NOW).history(
-                HATYAI_SOURCE, 22
-            )
-        self.assertEqual(len(limited["frames"]), 100)
-        self.assertEqual(limited["available_dates"], ["2026-09-01", "2026-09-02"])
-        self.assertTrue(limited["possibly_truncated"])
-
-    async def test_history_empty_is_success_and_upstream_error_is_typed(self):
-        async def empty_handler(request: httpx.Request) -> httpx.Response:
-            return _response(request, {"photos": []})
-
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(empty_handler)
-        ) as client:
-            self.assertEqual(
-                await CctvSources(client, clock=lambda: NOW).history(HATYAI_SOURCE, 22),
-                {"frames": [], "available_dates": [], "possibly_truncated": False},
-            )
-
-        async def error_handler(request: httpx.Request) -> httpx.Response:
-            return _response(request, {"error": "fixture-secret"}, 503)
-
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(error_handler)
-        ) as client:
-            with self.assertRaises(SourceError) as error:
-                await CctvSources(client, clock=lambda: NOW).history(HATYAI_SOURCE, 22)
-        self.assertEqual(error.exception.code, "upstream_http_error")
-        self.assertNotIn("fixture-secret", str(error.exception))
-
-
-def _bangkok_date(value: str) -> str:
-    parsed = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
-    return (parsed + dt.timedelta(hours=7)).date().isoformat()
 
 
 class DwrSourceTests(unittest.IsolatedAsyncioTestCase):

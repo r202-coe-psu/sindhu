@@ -249,10 +249,10 @@ class VisualFeedUiHelperTests(unittest.TestCase):
         self.assertEqual(ui._image_freshness({"image_freshness": "stale"}), "stale")
         self.assertEqual(ui._image_freshness({"availability": "online"}), "stale")
         self.assertEqual(ui._image_freshness({"image_freshness": "unknown"}), "stale")
-        self.assertEqual(ui._image_freshness_label("fresh"), "ออนไลน์")
+        self.assertEqual(ui._image_freshness_label("fresh"), "ภาพอัปเดตล่าสุด")
         self.assertEqual(
             ui._image_freshness_label("stale"),
-            "ขาดการเชื่อมต่อ",
+            "ภาพเก่าหรือไม่ทราบสถานะ",
         )
         self.assertEqual(
             ui._image_freshness_status_class("fresh"), "cctv-status--fresh"
@@ -320,7 +320,7 @@ class VisualFeedUiHelperTests(unittest.TestCase):
         card_badge = find_badge(card)
         self.assertEqual(card.attrs["data-image-freshness"], "fresh")
         self.assertIsNotNone(card_badge)
-        self.assertEqual(card_badge.textContent, "ออนไลน์")
+        self.assertEqual(card_badge.textContent, "ภาพอัปเดตล่าสุด")
 
         heading, badge, meta, latest = [FakeElement("div") for _ in range(4)]
         elements = {
@@ -661,9 +661,7 @@ class VisualFeedUiHelperTests(unittest.TestCase):
             "ดูภาพล่าสุด",
         )
         self.assertEqual(
-            ui._detail_action_label(
-                {"source": ui.HATYAI_SOURCE, "history_supported": True}
-            ),
+            ui._detail_action_label({"source": "x", "history_supported": True}),
             "ดูภาพวันนี้",
         )
 
@@ -697,6 +695,18 @@ class VisualFeedUiHelperTests(unittest.TestCase):
 
     def test_latest_image_button_opens_a_popup_on_the_camera_pin(self):
         feed = {
+            "source": "dwr",
+            "upstream_id": "1",
+            "coordinates": {"type": "Point", "coordinates": [100.4, 7.0]},
+        }
+
+        popups, opened = self._show_on_map(feed)
+
+        self.assertEqual(popups, [("dwr", "1", "popup")])
+        self.assertEqual(opened, [])
+
+    def test_hatyai_pin_opens_the_modal_with_a_link_to_the_source_site(self):
+        feed = {
             "source": ui.HATYAI_SOURCE,
             "upstream_id": "1",
             "coordinates": {"type": "Point", "coordinates": [100.4, 7.0]},
@@ -704,8 +714,9 @@ class VisualFeedUiHelperTests(unittest.TestCase):
 
         popups, opened = self._show_on_map(feed)
 
-        self.assertEqual(popups, [(ui.HATYAI_SOURCE, "1", "popup")])
-        self.assertEqual(opened, [])
+        self.assertEqual(popups, [])
+        self.assertEqual(opened, [feed])
+        self.assertEqual(ui._detail_action_label(feed), "ดูที่เว็บต้นทาง")
 
     def test_latest_image_button_falls_back_to_viewer_without_a_pin(self):
         feed = {"source": ui.HATYAI_SOURCE, "upstream_id": "1", "coordinates": None}
@@ -1033,21 +1044,13 @@ class VisualFeedUiHelperTests(unittest.TestCase):
             ]
         )
 
-        for availability, freshness in statuses:
+        for availability, _freshness in statuses:
             marker = map_obj.visual_feed_markers_by_id[f"dwr_{availability}"]
             icon_html = marker.options["icon"]["html"]
-            expected_color = "#0284c7" if freshness == "fresh" else "#9ca3af"
-            self.assertIn(f'fill="{expected_color}"', icon_html, availability)
-            expected_label = "ออนไลน์" if freshness == "fresh" else "ขาดการเชื่อมต่อ"
-            self.assertIn(expected_label, marker.tooltip, availability)
-            # brand-600 / ink-500 are the badge colours; test_palette checks
-            # both are readable on the dark tooltip surface.
-            expected_text = (
-                "var(--color-brand-600)"
-                if freshness == "fresh"
-                else "var(--color-ink-500)"
-            )
-            self.assertIn(f"color:{expected_text};", marker.tooltip, availability)
+            self.assertIn('fill="#0284c7"', icon_html, availability)
+            self.assertNotIn("cctv-live-glow", icon_html)
+            self.assertNotIn("ออนไลน์", marker.tooltip)
+            self.assertNotIn("ขาดการเชื่อมต่อ", marker.tooltip)
             self.assertNotIn("ภาพล่าสุด", marker.tooltip, availability)
 
     def test_map_marker_does_not_show_latest_capture_time(self):
@@ -1092,7 +1095,7 @@ class VisualFeedUiHelperTests(unittest.TestCase):
         )
 
         marker = map_obj.visual_feed_markers_by_id["rid_STN04"]
-        self.assertIn("ออนไลน์", marker.tooltip)
+        self.assertNotIn("ออนไลน์", marker.tooltip)
         self.assertNotIn("ภาพล่าสุด", marker.tooltip)
         self.assertNotIn("15:47", marker.tooltip)
 

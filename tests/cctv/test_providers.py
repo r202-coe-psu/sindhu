@@ -55,11 +55,8 @@ class ProviderCapabilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(SOURCES, (HATYAI_SOURCE, DWR_SOURCE, RID_SOURCE))
         self.assertEqual(set(PROVIDER_BY_SOURCE), set(SOURCES))
 
-    def test_only_hatyai_has_history(self) -> None:
-        self.assertEqual(
-            {s for s, p in PROVIDER_BY_SOURCE.items() if p.history_supported},
-            {HATYAI_SOURCE},
-        )
+    def test_no_provider_has_history(self) -> None:
+        self.assertFalse(any(p.history_supported for p in PROVIDER_BY_SOURCE.values()))
 
     def test_records_advertise_the_capabilities_of_their_provider(self) -> None:
         for source, provider in _providers().items():
